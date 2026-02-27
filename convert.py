@@ -124,12 +124,27 @@ def convert_pdf(pdf_path: Path):
 # Cleanup
 # ---------------------------------------------------------------------------
 
-def cleanup_old_markdown():
+LOG_MAX_LINES = 1000
+
+
+def cleanup_old_files():
     cutoff = datetime.now() - timedelta(hours=MAX_AGE_HOURS)
     for md in FOLDER.glob("*.md"):
         if md.stat().st_mtime < cutoff.timestamp():
             md.unlink()
             log.info(f"Deleted (>{MAX_AGE_HOURS}h old): {md.name}")
+            pdf = md.with_suffix(".pdf")
+            if pdf.exists():
+                pdf.unlink()
+                log.info(f"Deleted (>{MAX_AGE_HOURS}h old): {pdf.name}")
+
+
+def trim_log():
+    if not LOG_FILE.exists():
+        return
+    lines = LOG_FILE.read_text(encoding="utf-8").splitlines(keepends=True)
+    if len(lines) > LOG_MAX_LINES:
+        LOG_FILE.write_text("".join(lines[-LOG_MAX_LINES:]), encoding="utf-8")
 
 
 # ---------------------------------------------------------------------------
@@ -146,7 +161,8 @@ def main():
         return
 
     try:
-        cleanup_old_markdown()
+        cleanup_old_files()
+        trim_log()
 
         pdfs = [p for p in sorted(FOLDER.glob("*.pdf")) if needs_conversion(p)]
         if not pdfs:
