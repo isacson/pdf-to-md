@@ -10,7 +10,7 @@ it only looks in its own directory, it opens every result in BBEdit, and
 engine and none of that.
 It reads a queue of paths, writes Markdown, and deletes nothing, ever.
 
-    /Users/adam/.venvs/pdf-to-md/bin/python3 convert_batch.py queue.txt
+    ~/.venvs/pdf-to-md/bin/python3 convert_batch.py queue.txt
 
 The queue file holds one path per line. Blank lines and lines starting with '#'
 are ignored, so a queue can be annotated or partly commented out between runs.
