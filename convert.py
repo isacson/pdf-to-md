@@ -2,7 +2,8 @@
 """Convert new PDFs in this folder to Markdown and open in BBEdit.
 
 Triggered by launchd WatchPaths whenever the folder changes.
-Uses marker-pdf for layout-aware, ML-based PDF → Markdown conversion.
+Uses marker-pdf for layout-aware, ML-based PDF → Markdown conversion,
+via the shared engine in convert_batch.py.
 Models are downloaded from HuggingFace on the first run (~1–2 GB).
 """
 
@@ -14,10 +15,18 @@ import time
 from datetime import datetime, timedelta
 from pathlib import Path
 
+# The conversion engine is shared with the batch runner in this same directory,
+# so a future marker API change is one fix rather than two. Both scripts are run
+# by absolute path, which puts this directory on sys.path.
+from convert_batch import convert_one, needs_conversion, output_path
+
 FOLDER = Path(__file__).parent
 LOCK_FILE = FOLDER / ".convert.lock"
 LOG_FILE = FOLDER / "convert.log"
-MAX_AGE_HOURS = 24
+# Converted pairs are deleted from this folder after this long, to stop it
+# silting up. Note this removes the source PDF as well as the Markdown, so
+# always copy files in — never move the only copy of something here.
+MAX_AGE_HOURS = 24 * 7
 STABILITY_TIMEOUT = 60  # seconds to wait for a file to finish writing
 
 logging.basicConfig(
@@ -56,56 +65,20 @@ def wait_for_stable(path: Path, timeout: float = STABILITY_TIMEOUT) -> bool:
     return False
 
 
-def needs_conversion(pdf: Path) -> bool:
-    md = pdf.with_suffix(".md")
-    if not md.exists():
-        return True
-    return pdf.stat().st_mtime > md.stat().st_mtime
-
-
-# ---------------------------------------------------------------------------
-# Conversion
-# ---------------------------------------------------------------------------
-
-_converter = None  # cached across multiple PDFs in one run
-
-
-def get_converter():
-    global _converter
-    if _converter is None:
-        from marker.converters.pdf import PdfConverter
-        from marker.models import create_model_dict
-        from marker.config.parser import ConfigParser
-
-        log.info("Loading marker models (may download on first run)…")
-        models = create_model_dict()
-        config = ConfigParser({"output_format": "markdown"})
-        _converter = PdfConverter(
-            artifact_dict=models,
-            processor_list=config.get_processors(),
-            renderer=config.get_renderer(),
-            config=config.generate_config_dict(),
-        )
-        log.info("Models ready.")
-    return _converter
-
-
 def convert_pdf(pdf_path: Path):
-    md_path = pdf_path.with_suffix(".md")
+    """Convert one dropped PDF, then show it to the user.
+
+    The conversion itself lives in convert_batch.convert_one, which this
+    script and the batch runner share so the two cannot drift apart. What
+    stays here is the drop-folder half of the job: opening the result and
+    saying so.
+    """
+    md_path = output_path(pdf_path, None)
     log.info(f"Converting: {pdf_path.name}")
 
     try:
-        converter = get_converter()
-        rendered = converter(str(pdf_path))
-        md_text = rendered.markdown
-
-        # Prepend a title from the filename if the document has no H1
-        if not md_text.lstrip().startswith("# "):
-            title = pdf_path.stem.replace("_", " ").replace("-", " ")
-            md_text = f"# {title}\n\n{md_text}"
-
-        md_path.write_text(md_text, encoding="utf-8")
-        log.info(f"  Saved: {md_path.name}")
+        n_chars = convert_one(pdf_path, md_path)
+        log.info(f"  Saved: {md_path.name} ({n_chars:,} chars)")
 
         subprocess.run(["open", "-a", "BBEdit", str(md_path)], check=True)
         notify("PDF Converted", f"{pdf_path.name} → opened in BBEdit", sound=True)
@@ -164,7 +137,8 @@ def main():
         cleanup_old_files()
         trim_log()
 
-        pdfs = [p for p in sorted(FOLDER.glob("*.pdf")) if needs_conversion(p)]
+        pdfs = [p for p in sorted(FOLDER.glob("*.pdf"))
+                if needs_conversion(p, output_path(p, None), overwrite=False)]
         if not pdfs:
             log.debug("No new PDFs found.")
             return

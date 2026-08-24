@@ -18,3 +18,8 @@ __pycache__/
 
 # Claude project memory
 .claude/
+
+# Batch-run artefacts: a work queue points at personal archive paths and is
+# regenerated from the catalog, and the pid file is per-run state.
+queue*.txt
+*.pid
