@@ -1,0 +1,11 @@
+[project]
+name = "pdf-to-md"
+version = "0.1.0"
+description = "Watch a folder and convert dropped PDFs to Markdown."
+requires-python = ">=3.14"
+dependencies = [
+    "marker-pdf",
+]
+
+[tool.uv]
+package = false

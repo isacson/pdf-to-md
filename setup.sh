@@ -4,7 +4,7 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-VENV="$SCRIPT_DIR/.venv"
+VENV="$HOME/.venvs/pdf-to-md"
 PYTHON="$VENV/bin/python3"
 PLIST_LABEL="com.adam.pdf-to-md"
 PLIST_PATH="$HOME/Library/LaunchAgents/$PLIST_LABEL.plist"
@@ -25,11 +25,8 @@ else
     echo "    poppler already installed."
 fi
 
-echo "==> Creating Python virtual environment…"
-/opt/homebrew/bin/python3 -m venv "$VENV"
-
-echo "==> Installing Python packages…"
-"$PYTHON" -m pip install -q -r "$SCRIPT_DIR/requirements.txt"
+echo "==> Creating/updating Python virtual environment via uv…"
+UV_PROJECT_ENVIRONMENT="$VENV" uv sync --project "$SCRIPT_DIR"
 
 echo "==> Creating LaunchAgent…"
 mkdir -p "$HOME/Library/LaunchAgents"
@@ -50,6 +47,11 @@ cat > "$PLIST_PATH" << EOF
     <array>
         <string>$SCRIPT_DIR</string>
     </array>
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>PATH</key>
+        <string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+    </dict>
     <key>StandardOutPath</key>
     <string>$SCRIPT_DIR/convert.log</string>
     <key>StandardErrorPath</key>
